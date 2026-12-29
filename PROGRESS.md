@@ -18,3 +18,6 @@
 - [x] Upgrade Step 7: Monitoring console (live KPIs, 8 map layers, population chart, alerts feed, filterable tables with Go to/Follow, FPS meter)
 - [x] Upgrade Step 8: Polish (clouds, rain/snow particles, night window glow, smoke fading, ambient Web Audio with mute, adaptive quality controller)
 - [x] Real Now Step 1: Real 3D Earth (lazy-loaded CesiumJS, singleton Google Photorealistic 3D Tiles via `VITE_CESIUM_TOKEN`, explicit Terrain+Satellite+OSM fallback, visible attribution, city search, fly-to, orbit, tilt, real sun & shadows, mode switch & data badges)
+- [x] Real Now Step 2: Live data (`api/flights.ts` adsb.lol proxy with 20s cache & ODbL attribution + interpolation, USGS earthquakes, Open-Meteo weather/clouds, CelesTrak SGP4 satellites with 2h cache & `satellite.js`)
+- [x] Real Now Step 3: Street life (anonymous SIMULATED pedestrians & vehicles moving along real Overpass OSM roads, clamped to ground, clickable thoughts & conversations)
+- [x] Real Now Step 4: Time scrubbing & browser-only recording replay (`-6h..+6h` moves sun, satellites & street life; live feeds show explicit "no data" outside recorded frames)
