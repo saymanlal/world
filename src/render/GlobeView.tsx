@@ -76,16 +76,20 @@ export function GlobeView({ flyTarget, onMapReady, onThreeReady }: GlobeViewProp
       onMapReady?.(map);
 
       // Lazy-load Three.js custom layer to keep initial JS lean
-      void import('./threeLayer').then(({ createTerraThreeLayer }) => {
-        if (!mapRef.current) return;
-        const ctrl = createTerraThreeLayer();
-        threeRef.current = ctrl;
-        const st = useAppStore.getState();
-        const microVis = (SPEED_OPTIONS.find((o) => o.id === st.speedId)?.microVisible ?? false);
-        ctrl.setState(st.snapshot, st.seed, st.yearFraction, microVis);
-        map.addLayer(ctrl.layer);
-        onThreeReady?.(ctrl);
-      });
+      void Promise.all([import('./threeLayer'), import('./microOverlay')]).then(
+        ([{ createTerraThreeLayer }, { createMicroOverlay }]) => {
+          if (!mapRef.current) return;
+          const ctrl = createTerraThreeLayer();
+          const micro = createMicroOverlay(() => useAppStore.getState().snapshot);
+          ctrl.setMicroHook(micro);
+          threeRef.current = ctrl;
+          const st = useAppStore.getState();
+          const microVis = SPEED_OPTIONS.find((o) => o.id === st.speedId)?.microVisible ?? false;
+          ctrl.setState(st.snapshot, st.seed, st.yearFraction, microVis);
+          map.addLayer(ctrl.layer);
+          onThreeReady?.(ctrl);
+        }
+      );
     });
 
     map.on('moveend', syncCamera);

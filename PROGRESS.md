@@ -4,7 +4,7 @@
 - [x] Phase 2: PRNG, geography grid, worker, clock, snapshots, time bar
 - [x] Phase 3: Macro sim: population, settlements, food, migration, species
 - [x] Phase 4: Chunk streaming, procedural buildings, LOD
-- [ ] Phase 5: People, routines, walking, animals, day and night
+- [x] Phase 5: People, routines, walking, animals, day and night
 - [ ] Phase 6: Thoughts, conversations, bubbles, inspector panels
 - [ ] Phase 7: Tech, religion, language, education, economy, travel, war, disease, chronicle
 - [ ] Phase 8: What If, Moment links, Bloodline
