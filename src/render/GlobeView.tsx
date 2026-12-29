@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildTerraStyle, PRESENT_DAY_LAYER_IDS } from './mapStyle';
+import { ensureMacroLayers, updateMacroLayers } from './macroLayers';
 import { useAppStore, type CameraTarget } from '../state/store';
 
 interface GlobeViewProps {
@@ -14,9 +15,11 @@ export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
   const mapRef = useRef<maplibregl.Map | null>(null);
 
   const presentDay = useAppStore((s) => s.presentDay);
+  const snapshot = useAppStore((s) => s.snapshot);
   const setCamera = useAppStore((s) => s.setCamera);
   const setMapReady = useAppStore((s) => s.setMapReady);
   const setMapError = useAppStore((s) => s.setMapError);
+  const setSelectedSettlementId = useAppStore((s) => s.setSelectedSettlementId);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -59,6 +62,9 @@ export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
     };
 
     map.on('load', () => {
+      ensureMacroLayers(map, (id) => setSelectedSettlementId(id));
+      const snap = useAppStore.getState().snapshot;
+      if (snap) updateMacroLayers(map, snap);
       setMapReady(true);
       onMapReady?.(map);
     });
@@ -91,6 +97,12 @@ export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
       mapRef.current = null;
     };
   }, [onMapReady, setCamera, setMapError, setMapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !snapshot) return;
+    updateMacroLayers(map, snapshot);
+  }, [snapshot]);
 
   useEffect(() => {
     const map = mapRef.current;
