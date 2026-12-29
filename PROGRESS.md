@@ -8,4 +8,4 @@
 - [x] Phase 6: Thoughts, conversations, bubbles, inspector panels
 - [x] Phase 7: Tech, religion, language, education, economy, travel, war, disease, chronicle
 - [x] Phase 8: What If, Moment links, Bloodline
-- [ ] Phase 9: Performance, loading states, mobile, README, deploy
+- [x] Phase 9: Performance, loading states, mobile, README, deploy

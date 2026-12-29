@@ -536,6 +536,20 @@ body,
   .brand-sub {
     display: none;
   }
+  .hud-top {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 4px;
+  }
+  .hud-group {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .btn {
+    padding: 4px 7px;
+    font-size: 0.7rem;
+  }
   .hud-attribution {
     right: 8px;
     bottom: 4px;
@@ -551,9 +565,29 @@ body,
   .time-bar {
     bottom: 28px;
     padding: 6px 8px;
+    width: calc(100vw - 12px);
   }
   .time-stats,
   .time-jump {
     display: none;
+  }
+  .inspector-panel,
+  .inspector-panel.left {
+    top: auto;
+    left: 6px;
+    right: 6px;
+    bottom: 92px;
+    width: auto;
+    max-height: 46vh;
+  }
+  .speech-bubble {
+    max-width: 150px;
+    font-size: 0.62rem;
+  }
+  .compare-card {
+    top: auto;
+    bottom: 150px;
+    min-width: 130px;
+    font-size: 0.66rem;
   }
 }
