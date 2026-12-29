@@ -7,5 +7,5 @@
 - [x] Phase 5: People, routines, walking, animals, day and night
 - [x] Phase 6: Thoughts, conversations, bubbles, inspector panels
 - [x] Phase 7: Tech, religion, language, education, economy, travel, war, disease, chronicle
-- [ ] Phase 8: What If, Moment links, Bloodline
+- [x] Phase 8: What If, Moment links, Bloodline
 - [ ] Phase 9: Performance, loading states, mobile, README, deploy

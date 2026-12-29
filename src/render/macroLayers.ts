@@ -1,9 +1,11 @@
 import type maplibregl from 'maplibre-gl';
+import type { BloodlineNode } from '../sim/bloodline';
 import type { MacroSnapshot, SettlementState } from '../sim/types';
 
 const SRC_SETTLEMENTS = 'sim-settlements';
 const SRC_ROUTES = 'sim-trade-routes';
 const SRC_LIGHTS = 'sim-city-lights';
+const SRC_BLOODLINE = 'sim-bloodline';
 
 function buildSettlementsGeoJson(snap: MacroSnapshot) {
   const langColor = new Map<number, string>();
@@ -76,6 +78,7 @@ export function ensureMacroLayers(
 
   map.addSource(SRC_ROUTES, { type: 'geojson', data: empty });
   map.addSource(SRC_LIGHTS, { type: 'geojson', data: empty });
+  map.addSource(SRC_BLOODLINE, { type: 'geojson', data: empty });
   map.addSource(SRC_SETTLEMENTS, { type: 'geojson', data: empty });
 
   map.addLayer({
@@ -111,6 +114,31 @@ export function ensureMacroLayers(
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 14, 5, 28, 10, 44],
       'circle-opacity': ['*', ['get', 'lit'], 0.24],
       'circle-blur': 0.85,
+    },
+  });
+
+  map.addLayer({
+    id: 'sim-bloodline-line',
+    type: 'line',
+    source: SRC_BLOODLINE,
+    filter: ['==', ['geometry-type'], 'LineString'],
+    paint: {
+      'line-color': '#ffd166',
+      'line-width': 3,
+      'line-opacity': 0.9,
+    },
+  });
+
+  map.addLayer({
+    id: 'sim-bloodline-dots',
+    type: 'circle',
+    source: SRC_BLOODLINE,
+    filter: ['==', ['geometry-type'], 'Point'],
+    paint: {
+      'circle-color': '#ffd166',
+      'circle-radius': 5,
+      'circle-stroke-color': '#0b1930',
+      'circle-stroke-width': 1.5,
     },
   });
 
@@ -173,4 +201,30 @@ export function updateMacroLayers(map: maplibregl.Map, snap: MacroSnapshot | nul
   sSrc.setData(points);
   lSrc.setData(points);
   rSrc.setData(buildRoutesGeoJson(snap));
+}
+
+export function updateBloodlineLayer(map: maplibregl.Map, nodes: readonly BloodlineNode[]): void {
+  if (!map.isStyleLoaded()) return;
+  const src = map.getSource(SRC_BLOODLINE) as maplibregl.GeoJSONSource | undefined;
+  if (!src) return;
+  if (nodes.length === 0) {
+    src.setData({ type: 'FeatureCollection', features: [] });
+    return;
+  }
+  const features = [
+    {
+      type: 'Feature' as const,
+      geometry: {
+        type: 'LineString' as const,
+        coordinates: nodes.map((n) => [n.lng, n.lat]),
+      },
+      properties: {},
+    },
+    ...nodes.map((n) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: [n.lng, n.lat] },
+      properties: { name: n.name, year: n.year, generation: n.generation },
+    })),
+  ];
+  src.setData({ type: 'FeatureCollection', features });
 }

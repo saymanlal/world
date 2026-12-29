@@ -2,18 +2,20 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildTerraStyle, PRESENT_DAY_LAYER_IDS } from './mapStyle';
-import { ensureMacroLayers, updateMacroLayers } from './macroLayers';
+import { ensureMacroLayers, updateBloodlineLayer, updateMacroLayers } from './macroLayers';
+import type { BloodlineNode } from '../sim/bloodline';
 import type { TerraThreeController } from './threeLayer';
 import { SPEED_OPTIONS } from '../state/simClient';
 import { useAppStore, type CameraTarget } from '../state/store';
 
 interface GlobeViewProps {
   flyTarget: CameraTarget | null;
+  bloodline?: readonly BloodlineNode[];
   onMapReady?: (map: maplibregl.Map) => void;
   onThreeReady?: (ctrl: TerraThreeController) => void;
 }
 
-export function GlobeView({ flyTarget, onMapReady, onThreeReady }: GlobeViewProps) {
+export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady }: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const threeRef = useRef<TerraThreeController | null>(null);
@@ -128,6 +130,12 @@ export function GlobeView({ flyTarget, onMapReady, onThreeReady }: GlobeViewProp
     if (!map || !snapshot) return;
     updateMacroLayers(map, snapshot);
   }, [snapshot]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    updateBloodlineLayer(map, bloodline);
+  }, [bloodline]);
 
   useEffect(() => {
     const microVis = SPEED_OPTIONS.find((o) => o.id === speedId)?.microVisible ?? false;
