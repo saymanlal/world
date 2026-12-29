@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { GlobeView, type LiveTelemetryHandle } from '../render/GlobeView';
+import { ModeSwitch, type AppMode } from './ModeSwitch';
 import { getLastGlobeVehicles } from '../render/macroLayers';
 import { TimeBar } from './TimeBar';
 import { BubblesOverlay } from './BubblesOverlay';
@@ -24,8 +25,11 @@ import { deriveActiveEvents, replayTargetFromEvent } from '../sim/eventFx';
 import { MIN_YEAR, type ChronicleEvent } from '../sim/types';
 
 type LeftPanel = 'none' | 'chronicle' | 'search' | 'showcase' | 'monitor';
+const LazyRealNowView = lazy(() => import('../realNow/RealNowView'));
 
 export function App() {
+  const [appMode, setAppMode] = useState<AppMode>('history');
+  const [realNowMounted, setRealNowMounted] = useState(false);
   const [flyTarget, setFlyTarget] = useState<CameraTarget | null>(null);
   const [leftPanel, setLeftPanel] = useState<LeftPanel>('none');
   const [whatIfOpen, setWhatIfOpen] = useState(false);
@@ -109,23 +113,39 @@ export function App() {
 
   return (
     <main className="app-shell">
-      <GlobeView flyTarget={flyTarget} bloodline={bloodline} onTelemetryReady={onTelemetryReady} />
+      <div style={{ display: appMode === 'history' ? 'contents' : 'none' }}>
+        <GlobeView flyTarget={flyTarget} bloodline={bloodline} onTelemetryReady={onTelemetryReady} />
+      </div>
+
+      {realNowMounted && (
+        <Suspense fallback={<div className="loading-banner">Loading Real Now…</div>}>
+          <LazyRealNowView active={appMode === 'realnow'} />
+        </Suspense>
+      )}
 
       <header className="hud-top">
         <div className="hud-group">
           <span className="brand-title">Terra Live</span>
-          <span className="brand-sub">{s.simReady ? 'Live Sim' : 'Loading…'}</span>
+          <ModeSwitch
+            mode={appMode}
+            onChange={(m) => {
+              if (m === 'realnow') setRealNowMounted(true);
+              setAppMode(m);
+            }}
+          />
         </div>
 
-        <nav className="hud-group" aria-label="Camera presets">
-          {CAMERA_PRESETS.slice(0, 4).map((p) => (
-            <button key={p.id} type="button" className="btn" onClick={() => setFlyTarget({ ...p.target })}>
-              {p.label}
-            </button>
-          ))}
-        </nav>
+        {appMode === 'history' && (
+          <nav className="hud-group" aria-label="Camera presets">
+            {CAMERA_PRESETS.slice(0, 4).map((p) => (
+              <button key={p.id} type="button" className="btn" onClick={() => setFlyTarget({ ...p.target })}>
+                {p.label}
+              </button>
+            ))}
+          </nav>
+        )}
 
-        <div className="hud-group">
+        {appMode === 'history' && <div className="hud-group">
           {(['showcase', 'monitor', 'chronicle', 'search'] as const).map((p) => (
             <button key={p} type="button" className={`btn ${leftPanel === p ? 'active' : ''}`}
               onClick={() => setLeftPanel(leftPanel === p ? 'none' : p)}>
@@ -144,9 +164,10 @@ export function App() {
           <button type="button" className={`btn ${s.presentDay ? 'warn-active' : ''}`} onClick={() => s.setPresentDay(!s.presentDay)}>
             Present day
           </button>
-        </div>
+        </div>}
       </header>
 
+      {appMode === 'history' && <>
       {!s.mapReady && !s.mapError && <div className="loading-banner">Loading globe &amp; terrain…</div>}
       {s.mapError && <div className="loading-banner error-banner">Map error: {s.mapError}</div>}
       {s.activeReplayEvent && (
@@ -258,6 +279,7 @@ export function App() {
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> ·{' '}
         <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">AWS Terrain Tiles</a>
       </footer>
+      </>}
     </main>
   );
 }

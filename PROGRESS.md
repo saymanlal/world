@@ -17,3 +17,4 @@
 - [x] Upgrade Step 6: Events in action (meteor, plague, war, flood, drought, earthquake, volcano sequences, warning banner, Chronicle replay from `year - 1`)
 - [x] Upgrade Step 7: Monitoring console (live KPIs, 8 map layers, population chart, alerts feed, filterable tables with Go to/Follow, FPS meter)
 - [x] Upgrade Step 8: Polish (clouds, rain/snow particles, night window glow, smoke fading, ambient Web Audio with mute, adaptive quality controller)
+- [x] Real Now Step 1: Real 3D Earth (lazy-loaded CesiumJS, singleton Google Photorealistic 3D Tiles via `VITE_CESIUM_TOKEN`, explicit Terrain+Satellite+OSM fallback, visible attribution, city search, fly-to, orbit, tilt, real sun & shadows, mode switch & data badges)
