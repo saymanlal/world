@@ -1,6 +1,7 @@
 import { parseGeoGrid, loadGeoGrid, type GeoGrid } from './geoGrid';
 import { cloneSnapshot, createInitialState, simulateToYear, clampYear } from './engine';
 import './macroSim';
+import './culture';
 import {
   SNAPSHOT_INTERVAL,
   type MacroSnapshot,
