@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import { deriveSmokeParticle, wrap01 } from '../sim/motion';
-import { deriveAnimalAtTime, derivePersonAtTime, visiblePersonCountForSettlement } from '../sim/people';
+import { derivePersonAtTime, visiblePersonCountForSettlement } from '../sim/people';
+import type { ActiveEventFx } from '../sim/eventFx';
 import type { MacroSnapshot, SettlementState } from '../sim/types';
+import { createAtmosphereOverlay, pickWeatherForLat } from './atmosphere';
+import { getSettlementEra } from './cityLayout';
+import { createEventsOverlay } from './eventsOverlay';
+import { activityToAnim, createArticulatedHumanRig } from './humanModels';
+import { createSpeciesOverlay, type LiveAnimalSample } from './speciesOverlay';
+import { createTrafficOverlay } from './transportOverlay';
+import type { QualityBudget } from './quality';
 import type { MicroOverlayHook } from './threeLayer';
 
-export const MAX_RENDERED_PEOPLE = 500;
-export const MAX_RENDERED_ANIMALS = 64;
+export const MAX_RENDERED_PEOPLE = 260;
 export const MAX_SMOKE_PARTICLES = 24;
-export const MAX_WATER_RIPPLES = 12;
+export const MAX_WATER_RIPPLES = 14;
 
 export interface VisiblePersonSample {
   personId: number;
@@ -21,42 +28,52 @@ export interface VisiblePersonSample {
   lng: number;
 }
 
+export interface MicroUpdateResult {
+  settlementId: number | null;
+  skyDarken: number;
+  shakeX: number;
+  shakeY: number;
+}
+
 export function createMicroOverlay(
-  getSnapshot: () => MacroSnapshot | null
-): MicroOverlayHook & { lastSamples: VisiblePersonSample[] } {
+  getSnapshot: () => MacroSnapshot | null,
+  getForcedEvent: () => ActiveEventFx | null
+): MicroOverlayHook & { lastSamples: VisiblePersonSample[]; lastAnimals: LiveAnimalSample[] } {
   const group = new THREE.Group();
+  const humans = createArticulatedHumanRig(MAX_RENDERED_PEOPLE);
+  const species = createSpeciesOverlay();
+  const traffic = createTrafficOverlay();
+  const events = createEventsOverlay();
+  const atmosphere = createAtmosphereOverlay();
 
-  const bodyGeo = new THREE.CapsuleGeometry(0.45, 1.1, 3, 6);
-  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 });
-  const peopleMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, MAX_RENDERED_PEOPLE);
-  peopleMesh.count = 0;
-
-  const animalGeo = new THREE.BoxGeometry(1.1, 0.7, 0.75);
-  const animalMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.02 });
-  const animalMesh = new THREE.InstancedMesh(animalGeo, animalMat, MAX_RENDERED_ANIMALS);
-  animalMesh.count = 0;
-
-  const smokeGeo = new THREE.SphereGeometry(0.85, 6, 5);
+  const smokeGeo = new THREE.SphereGeometry(0.95, 6, 5);
   const smokeMat = new THREE.MeshStandardMaterial({
-    color: 0xd8e0ea,
-    roughness: 0.95,
+    color: 0xdbe3ec,
+    roughness: 0.96,
     transparent: true,
     opacity: 0.42,
+    depthWrite: false,
   });
   const smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE_PARTICLES);
-  smokeMesh.count = 0;
 
-  const waterGeo = new THREE.RingGeometry(1.4, 2.2, 16);
+  const waterGeo = new THREE.RingGeometry(1.5, 2.3, 14);
   const waterMat = new THREE.MeshBasicMaterial({
-    color: 0x6fd0f0,
+    color: 0x74d4f2,
     transparent: true,
-    opacity: 0.35,
+    opacity: 0.36,
     side: THREE.DoubleSide,
   });
   const waterMesh = new THREE.InstancedMesh(waterGeo, waterMat, MAX_WATER_RIPPLES);
-  waterMesh.count = 0;
 
-  group.add(peopleMesh, animalMesh, smokeMesh, waterMesh);
+  group.add(
+    humans.group,
+    species.group,
+    traffic.group,
+    events.group,
+    atmosphere.group,
+    smokeMesh,
+    waterMesh
+  );
 
   let attached = false;
   const dummy = new THREE.Object3D();
@@ -65,22 +82,33 @@ export function createMicroOverlay(
 
   return {
     lastSamples,
+    lastAnimals: species.lastAnimals,
     setVisible(visible: boolean) {
       group.visible = visible;
     },
-    update(scene, settlements, seed, year, yearFraction, visualTime, camLat, camLng, zoom) {
+    update(
+      scene,
+      settlements,
+      seed,
+      year,
+      yearFraction,
+      visualTime,
+      camLat,
+      camLng,
+      zoom,
+      budget: QualityBudget
+    ): MicroUpdateResult {
       if (!attached) {
         scene.add(group);
         attached = true;
       }
 
-      if (zoom < 7.2 || settlements.length === 0) {
-        peopleMesh.count = 0;
-        animalMesh.count = 0;
+      if (zoom < 6.0 || settlements.length === 0) {
+        humans.updateCount(0);
         smokeMesh.count = 0;
         waterMesh.count = 0;
         lastSamples.length = 0;
-        return null;
+        return { settlementId: null, skyDarken: 0, shakeX: 0, shakeY: 0 };
       }
 
       const snap = getSnapshot();
@@ -95,15 +123,32 @@ export function createMicroOverlay(
           nearest = s;
         }
       }
-      if (!nearest || bestDist > 25) {
-        peopleMesh.count = 0;
-        animalMesh.count = 0;
+      if (!nearest || bestDist > 30) {
+        humans.updateCount(0);
         smokeMesh.count = 0;
         waterMesh.count = 0;
-        return null;
+        return { settlementId: null, skyDarken: 0, shakeX: 0, shakeY: 0 };
       }
 
-      // 1. Rising chimney / hearth smoke (visible at city & street zoom)
+      const era = getSettlementEra(nearest);
+      const cityRadius = era === 'modern' ? 190 : era === 'industrial' ? 165 : nearest.tier === 'camp' ? 70 : 140;
+
+      // Active event FX (forced replay or local disease/war/drought)
+      const forced = getForcedEvent();
+      let localEvent = forced;
+      if (!localEvent) {
+        const autoKind = nearest.diseaseYears > 0 ? 'plague' : nearest.warYears > 0 ? 'war' : nearest.droughtYears > 0 ? 'drought' : null;
+        if (autoKind) {
+          localEvent = {
+            id: `${autoKind}-${nearest.id}`, kind: autoKind, title: `${autoKind} in ${nearest.name}`,
+            warning: `${autoKind} active`, lat: nearest.lat, lng: nearest.lng, severity: 2,
+            phase: 'impact', progress: wrap01(visualTime * 0.11), settlementId: nearest.id,
+          };
+        }
+      }
+      const evState = events.update(localEvent, visualTime);
+
+      // Rising hearth/chimney smoke with per-instance fade-tint
       for (let i = 0; i < MAX_SMOKE_PARTICLES; i++) {
         const sp = deriveSmokeParticle(seed, nearest.id, i + 1, visualTime);
         dummy.position.set(sp.x, sp.y, sp.z);
@@ -111,17 +156,21 @@ export function createMicroOverlay(
         dummy.scale.set(sp.scale, sp.scale, sp.scale);
         dummy.updateMatrix();
         smokeMesh.setMatrixAt(i, dummy.matrix);
+        const shade = Math.max(0.45, 0.95 - (1 - sp.opacity * 2) * 0.25);
+        tmpColor.setRGB(shade * 0.88, shade * 0.9, shade * 0.94);
+        smokeMesh.setColorAt(i, tmpColor);
       }
       smokeMesh.count = MAX_SMOKE_PARTICLES;
       smokeMesh.instanceMatrix.needsUpdate = true;
+      if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
 
-      // 2. Water ripples near settlement river/harbor edge
+      // Animated water ripples
       for (let i = 0; i < MAX_WATER_RIPPLES; i++) {
-        const phase = wrap01(visualTime * 0.25 + i / MAX_WATER_RIPPLES);
-        const rx = -75 + (i % 4) * 26;
-        const ry = -65 + Math.floor(i / 4) * 22;
-        const sc = 0.6 + phase * 2.4;
-        dummy.position.set(rx, ry, 0.3);
+        const phase = wrap01(visualTime * 0.28 + i / MAX_WATER_RIPPLES);
+        const rx = -cityRadius * 0.52 + (i % 5) * 20;
+        const ry = -cityRadius * 0.78 - Math.floor(i / 5) * 20;
+        const sc = 0.65 + phase * 2.5;
+        dummy.position.set(rx, ry, 0.35);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(sc, sc, 1);
         dummy.updateMatrix();
@@ -130,49 +179,59 @@ export function createMicroOverlay(
       waterMesh.count = MAX_WATER_RIPPLES;
       waterMesh.instanceMatrix.needsUpdate = true;
 
-      // 3. People & animals at street/city zoom (>= 9.5), driven by visualTime
-      if (zoom < 9.5) {
-        peopleMesh.count = 0;
-        animalMesh.count = 0;
+      // Clouds + climate rain/snow
+      const weather = pickWeatherForLat(nearest.lat, yearFraction, nearest.droughtYears > 0);
+      atmosphere.update(visualTime, nearest.lat, weather, budget.maxParticles);
+
+      // City/street lane traffic
+      traffic.update(visualTime, cityRadius, era, nearest.hasPort, zoom >= 9.0);
+
+      // People & 26 species at city/street/human zoom
+      if (zoom < 9.0) {
+        humans.updateCount(0);
+        species.group.visible = false;
         lastSamples.length = 0;
-        return nearest.id;
+        return { settlementId: nearest.id, ...evState };
       }
+      species.group.visible = true;
 
       const lang = snap?.languages.find((l) => l.id === nearest!.languageId);
       const rel = snap?.religions.find((r) => r.id === nearest!.religionId);
-      const pCount = Math.min(MAX_RENDERED_PEOPLE, visiblePersonCountForSettlement(nearest, 120));
-      lastSamples.length = 0;
-
-      // Combine macro yearFraction with continuous visualTime so people walk at ANY sim speed
+      const pCount = Math.min(
+        MAX_RENDERED_PEOPLE,
+        budget.maxPeople,
+        visiblePersonCountForSettlement(nearest, 140)
+      );
+      const detailed = zoom >= 12.6 && budget.detailedHumans;
       const visualDayFrac = wrap01(yearFraction + visualTime * 0.00018);
+      const sickSettlement = nearest.diseaseYears > 0;
+      lastSamples.length = 0;
 
       for (let i = 0; i < pCount; i++) {
         const p = derivePersonAtTime(seed, nearest, lang, rel, i + 1, year, visualDayFrac);
-        const localPhase = visualTime * 3.2 + i * 0.7;
-        const strollX = p.activity === 'sleep' ? 0 : Math.sin(localPhase * 0.45) * 3.5;
-        const strollY = p.activity === 'sleep' ? 0 : Math.cos(localPhase * 0.45) * 3.5;
-        const bob = p.activity === 'sleep' ? 0 : Math.abs(Math.sin(localPhase * 1.4)) * 0.25;
+        const speedMult = evState.fleeing ? 2.4 : sickSettlement ? 0.55 : 1.0;
+        const localPhase = visualTime * 2.4 * speedMult + i * 0.7;
+        const moveRadius = evState.fleeing ? 18 : 4.2;
+        const strollX = p.activity === 'sleep' && !evState.fleeing ? 0 : Math.sin(localPhase * 0.45) * moveRadius;
+        const strollY = p.activity === 'sleep' && !evState.fleeing ? 0 : Math.cos(localPhase * 0.45) * moveRadius;
+        const px = p.x + strollX;
+        const py = p.y + strollY;
+        const anim = activityToAnim(p.activity, evState.fleeing, sickSettlement, i + 1);
+        const facing = evState.fleeing ? Math.atan2(strollY, strollX) : p.facing + localPhase * 0.14;
 
-        dummy.position.set(p.x + strollX, p.y + strollY, 1.0 + bob);
-        dummy.rotation.set(Math.PI * 0.5, p.facing + localPhase * 0.12, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        peopleMesh.setMatrixAt(i, dummy.matrix);
-
-        tmpColor.set(
-          p.activity === 'work'
-            ? '#e8b55a'
-            : p.activity === 'learn'
-              ? '#7ab3e8'
-              : p.activity === 'worship'
-                ? '#c98be8'
-                : p.activity === 'socialise'
-                  ? '#5cc796'
-                  : p.activity === 'sleep'
-                    ? '#4d5c6e'
-                    : '#edf4fb'
+        humans.setPose(
+          i,
+          px,
+          py,
+          facing,
+          anim,
+          localPhase,
+          era,
+          nearest.lat,
+          p.age,
+          seed + nearest.id * 97,
+          detailed
         );
-        peopleMesh.setColorAt(i, tmpColor);
 
         if (i < 16) {
           lastSamples.push({
@@ -180,43 +239,31 @@ export function createMicroOverlay(
             settlementId: nearest.id,
             name: p.name,
             job: p.job,
-            activity: p.activity,
-            x: p.x + strollX,
-            y: p.y + strollY,
-            lat: nearest.lat + (p.y + strollY) / 111320,
-            lng:
-              nearest.lng +
-              (p.x + strollX) / (111320 * Math.max(0.2, Math.cos((nearest.lat * Math.PI) / 180))),
+            activity: evState.fleeing ? 'flee' : p.activity,
+            x: px,
+            y: py,
+            lat: nearest.lat + py / 111320,
+            lng: nearest.lng + px / (111320 * Math.max(0.2, Math.cos((nearest.lat * Math.PI) / 180))),
           });
         }
       }
-      peopleMesh.count = pCount;
-      peopleMesh.instanceMatrix.needsUpdate = true;
-      if (peopleMesh.instanceColor) peopleMesh.instanceColor.needsUpdate = true;
+      humans.updateCount(pCount);
+      humans.commit();
 
-      const aCount = Math.min(MAX_RENDERED_ANIMALS, 18);
-      for (let i = 0; i < aCount; i++) {
-        const a = deriveAnimalAtTime(seed, nearest, i + 1, year, visualDayFrac);
-        const graze = Math.sin(visualTime * 1.4 + i) * 2.4;
-        dummy.position.set(a.x + graze, a.y + Math.cos(visualTime * 1.1 + i) * 1.8, 0.45);
-        dummy.rotation.set(0, 0, a.facing + visualTime * 0.25);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        animalMesh.setMatrixAt(i, dummy.matrix);
-        tmpColor.setHex(a.color);
-        animalMesh.setColorAt(i, tmpColor);
+      const popMap = new Map<string, { population: number; extinct: boolean }>();
+      if (snap) {
+        for (const sp of snap.species) popMap.set(sp.id, { population: sp.population, extinct: sp.extinct });
       }
-      animalMesh.count = aCount;
-      animalMesh.instanceMatrix.needsUpdate = true;
-      if (animalMesh.instanceColor) animalMesh.instanceColor.needsUpdate = true;
+      species.update(nearest, seed, visualTime, budget.maxAnimals, evState.fleeing, popMap);
 
-      return nearest.id;
+      return { settlementId: nearest.id, ...evState };
     },
     dispose() {
-      bodyGeo.dispose();
-      bodyMat.dispose();
-      animalGeo.dispose();
-      animalMat.dispose();
+      humans.dispose();
+      species.dispose();
+      traffic.dispose();
+      events.dispose();
+      atmosphere.dispose();
       smokeGeo.dispose();
       smokeMat.dispose();
       waterGeo.dispose();

@@ -1,5 +1,9 @@
 import { create } from 'zustand';
 import { MIN_YEAR, type MacroSnapshot, type SimIntervention } from '../sim/types';
+import type { ActiveEventFx } from '../sim/eventFx';
+import type { ActiveVehicle } from '../sim/transport';
+import type { LiveAnimalSample } from '../render/speciesOverlay';
+import type { MapLayerMode } from '../render/macroLayers';
 
 export interface CameraTarget {
   lng: number;
@@ -40,6 +44,11 @@ interface AppState {
   selectedSettlementId: number | null;
   selectedPersonId: number | null;
   followingPersonId: number | null;
+  selectedVehicle: ActiveVehicle | null;
+  selectedAnimal: LiveAnimalSample | null;
+  activeReplayEvent: ActiveEventFx | null;
+  mapLayer: MapLayerMode;
+  muted: boolean;
   compareMode: boolean;
   compareInterventions: SimIntervention[];
   compareSnapshot: MacroSnapshot | null;
@@ -57,6 +66,11 @@ interface AppState {
   setSelectedSettlementId: (id: number | null) => void;
   setSelectedPersonId: (id: number | null) => void;
   setFollowingPersonId: (id: number | null) => void;
+  setSelectedVehicle: (v: ActiveVehicle | null) => void;
+  setSelectedAnimal: (a: LiveAnimalSample | null) => void;
+  setActiveReplayEvent: (ev: ActiveEventFx | null) => void;
+  setMapLayer: (mode: MapLayerMode) => void;
+  setMuted: (muted: boolean) => void;
   setSeed: (seed: number) => void;
   setInterventions: (items: SimIntervention[]) => void;
   setCompareState: (active: boolean, items?: SimIntervention[], snap?: MacroSnapshot | null) => void;
@@ -72,13 +86,18 @@ export const useAppStore = create<AppState>((set) => ({
   interventions: [],
   snapshot: null,
   simReady: false,
-  playing: false,
+  playing: true,
   reverse: false,
   speedId: '1y',
   yearFraction: 0.25,
   selectedSettlementId: null,
   selectedPersonId: null,
   followingPersonId: null,
+  selectedVehicle: null,
+  selectedAnimal: null,
+  activeReplayEvent: null,
+  mapLayer: 'default',
+  muted: true,
   compareMode: false,
   compareInterventions: [],
   compareSnapshot: null,
@@ -96,6 +115,11 @@ export const useAppStore = create<AppState>((set) => ({
   setSelectedSettlementId: (selectedSettlementId) => set({ selectedSettlementId }),
   setSelectedPersonId: (selectedPersonId) => set({ selectedPersonId }),
   setFollowingPersonId: (followingPersonId) => set({ followingPersonId }),
+  setSelectedVehicle: (selectedVehicle) => set({ selectedVehicle }),
+  setSelectedAnimal: (selectedAnimal) => set({ selectedAnimal }),
+  setActiveReplayEvent: (activeReplayEvent) => set({ activeReplayEvent }),
+  setMapLayer: (mapLayer) => set({ mapLayer }),
+  setMuted: (muted) => set({ muted }),
   setSeed: (seed) => set({ seed }),
   setInterventions: (interventions) => set({ interventions }),
   setCompareState: (compareMode, compareInterventions, compareSnapshot) =>
@@ -110,4 +134,3 @@ export const useAppStore = create<AppState>((set) => ({
 export function getDisplayYear(snapshot: MacroSnapshot | null): number {
   return snapshot ? snapshot.year : MIN_YEAR;
 }
-

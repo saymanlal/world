@@ -1,19 +1,41 @@
 import type { MacroSnapshot, SpeciesState } from './types';
+import { SPECIES_CATALOG } from './speciesCatalog';
 
 export function createInitialSpecies(): SpeciesState[] {
-  return [
-    { id: 'mammoth', name: 'Steppe Mammoth', kind: 'wild', rangeCells: 180, population: 28000, domesticated: false, extinct: false, preferredBiome: 2 },
-    { id: 'aurochs', name: 'Aurochs / Cattle', kind: 'wild', rangeCells: 420, population: 380000, domesticated: false, extinct: false, preferredBiome: 5 },
-    { id: 'boar', name: 'Wild Boar / Pig', kind: 'wild', rangeCells: 510, population: 620000, domesticated: false, extinct: false, preferredBiome: 4 },
-    { id: 'wolf', name: 'Grey Wolf / Dog', kind: 'wild', rangeCells: 720, population: 260000, domesticated: true, extinct: false, preferredBiome: 3 },
-    { id: 'horse', name: 'Steppe Horse', kind: 'wild', rangeCells: 310, population: 190000, domesticated: false, extinct: false, preferredBiome: 5 },
-    { id: 'sheep', name: 'Mouflon / Sheep', kind: 'wild', rangeCells: 290, population: 340000, domesticated: false, extinct: false, preferredBiome: 9 },
+  const animals: SpeciesState[] = SPECIES_CATALOG.map((p) => ({
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    rangeCells: p.rangeCells,
+    population: p.initialPop,
+    domesticated: p.kind === 'domestic',
+    extinct: false,
+    preferredBiome: p.preferredBiome,
+  }));
+
+  const crops: SpeciesState[] = [
     { id: 'wheat', name: 'Wild Einkorn Wheat', kind: 'crop', rangeCells: 95, population: 140000, domesticated: false, extinct: false, preferredBiome: 4 },
     { id: 'rice', name: 'Marsh Rice', kind: 'crop', rangeCells: 85, population: 130000, domesticated: false, extinct: false, preferredBiome: 8 },
     { id: 'maize', name: 'Teosinte / Maize', kind: 'crop', rangeCells: 70, population: 90000, domesticated: false, extinct: false, preferredBiome: 7 },
     { id: 'potato', name: 'Andean Potato', kind: 'crop', rangeCells: 55, population: 70000, domesticated: false, extinct: false, preferredBiome: 9 },
   ];
+
+  return [...animals, ...crops];
 }
+
+const DOMESTICATION_YEARS: Record<string, { year: number; lat: number; lng: number }> = {
+  wheat: { year: -8500, lat: 35, lng: 40 },
+  rice: { year: -7200, lat: 30, lng: 114 },
+  maize: { year: -6500, lat: 19, lng: -99 },
+  potato: { year: -5500, lat: -13, lng: -72 },
+  sheep: { year: -8000, lat: 34, lng: 41 },
+  goat: { year: -7800, lat: 35, lng: 46 },
+  cow: { year: -7400, lat: 34, lng: 41 },
+  boar: { year: -7200, lat: 36, lng: 40 },
+  cat: { year: -6200, lat: 31, lng: 31 },
+  horse: { year: -3800, lat: 48, lng: 62 },
+  camel: { year: -2600, lat: 24, lng: 46 },
+};
 
 export function stepSpecies(state: MacroSnapshot): void {
   const totalPop = state.stats.totalPopulation;
@@ -25,39 +47,23 @@ export function stepSpecies(state: MacroSnapshot): void {
   for (const sp of state.species) {
     if (sp.extinct) continue;
 
-    // Domestication triggers
-    if (!sp.domesticated) {
-      if (sp.kind === 'crop' && (hasFarming || year > -7800)) {
-        if ((sp.id === 'wheat' && year > -8500) || (sp.id === 'rice' && year > -7200) || (sp.id === 'maize' && year > -6500) || (sp.id === 'potato' && year > -5500)) {
-          sp.domesticated = true;
-          state.events.push({
-            id: state.nextEventId++,
-            year,
-            kind: 'species',
-            title: `${sp.name} domesticated`,
-            detail: `Cultivation spreads across suitable regions.`,
-            lat: sp.id === 'maize' ? 19 : sp.id === 'potato' ? -13 : sp.id === 'rice' ? 30 : 35,
-            lng: sp.id === 'maize' ? -99 : sp.id === 'potato' ? -72 : sp.id === 'rice' ? 114 : 40,
-          });
-        }
-      } else if (sp.kind === 'wild' && sp.id !== 'mammoth' && (hasAnimalHusb || year > -7000)) {
-        if ((sp.id === 'sheep' && year > -8000) || (sp.id === 'aurochs' && year > -7400) || (sp.id === 'boar' && year > -7200) || (sp.id === 'horse' && year > -3800)) {
-          sp.domesticated = true;
-          sp.kind = 'domestic';
-          state.events.push({
-            id: state.nextEventId++,
-            year,
-            kind: 'species',
-            title: `${sp.name} domesticated`,
-            detail: `Herding boosts food security and travel.`,
-            lat: sp.id === 'horse' ? 48 : 34,
-            lng: sp.id === 'horse' ? 62 : 41,
-          });
-        }
+    const dom = DOMESTICATION_YEARS[sp.id];
+    if (!sp.domesticated && dom && year > dom.year) {
+      if ((sp.kind === 'crop' && (hasFarming || year > -7800)) || (sp.kind === 'wild' && (hasAnimalHusb || year > -7000))) {
+        sp.domesticated = true;
+        if (sp.kind === 'wild') sp.kind = 'domestic';
+        state.events.push({
+          id: state.nextEventId++,
+          year,
+          kind: 'species',
+          title: `${sp.name} domesticated`,
+          detail: `Herding and breeding expand across settlements.`,
+          lat: dom.lat,
+          lng: dom.lng,
+        });
       }
     }
 
-    // Mammoth decline & extinction
     if (sp.id === 'mammoth') {
       const pressure = totalPop > 100000 ? 12 : totalPop > 10000 ? 4 : 1;
       const warming = state.stats.climateTempOffset > 2 ? 2 : 0;
@@ -78,19 +84,17 @@ export function stepSpecies(state: MacroSnapshot): void {
       continue;
     }
 
-    // Domesticated species thrive alongside humans; wild ones modestly shrink with urbanization
     if (sp.domesticated) {
-      const target = Math.min(25_000_000, Math.max(50000, Math.floor(totalPop * (sp.kind === 'crop' ? 0.45 : 0.25))));
+      const target = Math.min(25_000_000, Math.max(50000, Math.floor(totalPop * (sp.kind === 'crop' ? 0.45 : 0.22))));
       if (sp.population < target) {
         sp.population += Math.max(100, Math.floor((target - sp.population) / 120));
       } else if (sp.population > target) {
         sp.population -= Math.max(50, Math.floor((sp.population - target) / 200));
       }
-      const boost = hasWriting ? 35 : 0;
-      sp.rangeCells = Math.min(1800, 120 + boost + Math.floor(sp.population / 20000));
+      sp.rangeCells = Math.min(1800, 120 + (hasWriting ? 35 : 0) + Math.floor(sp.population / 20000));
     } else {
-      const pressure = Math.min(120, Math.floor(totalPop / 1_000_000));
-      sp.population = Math.max(15000, sp.population - pressure);
+      const pressure = Math.min(110, Math.floor(totalPop / 1_200_000));
+      sp.population = Math.max(12000, sp.population - pressure);
       sp.rangeCells = Math.max(40, Math.floor(sp.population / 1200));
     }
   }
