@@ -3,19 +3,26 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildTerraStyle, PRESENT_DAY_LAYER_IDS } from './mapStyle';
 import { ensureMacroLayers, updateMacroLayers } from './macroLayers';
+import type { TerraThreeController } from './threeLayer';
+import { SPEED_OPTIONS } from '../state/simClient';
 import { useAppStore, type CameraTarget } from '../state/store';
 
 interface GlobeViewProps {
   flyTarget: CameraTarget | null;
   onMapReady?: (map: maplibregl.Map) => void;
+  onThreeReady?: (ctrl: TerraThreeController) => void;
 }
 
-export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
+export function GlobeView({ flyTarget, onMapReady, onThreeReady }: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const threeRef = useRef<TerraThreeController | null>(null);
 
   const presentDay = useAppStore((s) => s.presentDay);
   const snapshot = useAppStore((s) => s.snapshot);
+  const seed = useAppStore((s) => s.seed);
+  const yearFraction = useAppStore((s) => s.yearFraction);
+  const speedId = useAppStore((s) => s.speedId);
   const setCamera = useAppStore((s) => s.setCamera);
   const setMapReady = useAppStore((s) => s.setMapReady);
   const setMapError = useAppStore((s) => s.setMapError);
@@ -67,6 +74,18 @@ export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
       if (snap) updateMacroLayers(map, snap);
       setMapReady(true);
       onMapReady?.(map);
+
+      // Lazy-load Three.js custom layer to keep initial JS lean
+      void import('./threeLayer').then(({ createTerraThreeLayer }) => {
+        if (!mapRef.current) return;
+        const ctrl = createTerraThreeLayer();
+        threeRef.current = ctrl;
+        const st = useAppStore.getState();
+        const microVis = (SPEED_OPTIONS.find((o) => o.id === st.speedId)?.microVisible ?? false);
+        ctrl.setState(st.snapshot, st.seed, st.yearFraction, microVis);
+        map.addLayer(ctrl.layer);
+        onThreeReady?.(ctrl);
+      });
     });
 
     map.on('moveend', syncCamera);
@@ -93,16 +112,23 @@ export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      threeRef.current?.dispose();
+      threeRef.current = null;
       map.remove();
       mapRef.current = null;
     };
-  }, [onMapReady, setCamera, setMapError, setMapReady]);
+  }, [onMapReady, onThreeReady, setCamera, setMapError, setMapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !snapshot) return;
     updateMacroLayers(map, snapshot);
   }, [snapshot]);
+
+  useEffect(() => {
+    const microVis = SPEED_OPTIONS.find((o) => o.id === speedId)?.microVisible ?? false;
+    threeRef.current?.setState(snapshot, seed, yearFraction, microVis);
+  }, [snapshot, seed, yearFraction, speedId]);
 
   useEffect(() => {
     const map = mapRef.current;
