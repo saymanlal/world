@@ -1,14 +1,32 @@
 import { useState } from 'react';
 import { GlobeView } from '../render/GlobeView';
+import { TimeBar } from './TimeBar';
+import { SPEED_OPTIONS } from '../state/simClient';
+import { useSimLoop } from '../state/useSimLoop';
 import { CAMERA_PRESETS, useAppStore, type CameraTarget } from '../state/store';
+import { MIN_YEAR } from '../sim/types';
 
 export function App() {
   const [flyTarget, setFlyTarget] = useState<CameraTarget | null>(null);
+  const sim = useSimLoop();
+
   const camera = useAppStore((s) => s.camera);
   const presentDay = useAppStore((s) => s.presentDay);
   const mapReady = useAppStore((s) => s.mapReady);
   const mapError = useAppStore((s) => s.mapError);
+  const snapshot = useAppStore((s) => s.snapshot);
+  const simReady = useAppStore((s) => s.simReady);
+  const playing = useAppStore((s) => s.playing);
+  const reverse = useAppStore((s) => s.reverse);
+  const speedId = useAppStore((s) => s.speedId);
+  const yearFraction = useAppStore((s) => s.yearFraction);
+
   const setPresentDay = useAppStore((s) => s.setPresentDay);
+  const setPlaying = useAppStore((s) => s.setPlaying);
+  const setReverse = useAppStore((s) => s.setReverse);
+  const setSpeedId = useAppStore((s) => s.setSpeedId);
+
+  const activeSpeed = SPEED_OPTIONS.find((s) => s.id === speedId) ?? SPEED_OPTIONS[6]!;
 
   return (
     <main className="app-shell">
@@ -17,7 +35,7 @@ export function App() {
       <header className="hud-top">
         <div className="hud-group">
           <span className="brand-title">Terra Live</span>
-          <span className="brand-sub">Natural Earth Globe</span>
+          <span className="brand-sub">{simReady ? 'Deterministic Engine' : 'Initializing…'}</span>
         </div>
 
         <nav className="hud-group" aria-label="Camera presets">
@@ -58,6 +76,22 @@ export function App() {
         {camera.pitch.toFixed(0)}°
       </div>
 
+      <TimeBar
+        year={snapshot?.year ?? MIN_YEAR}
+        yearFraction={yearFraction}
+        playing={playing}
+        reverse={reverse}
+        speedId={speedId}
+        microVisible={activeSpeed.microVisible}
+        population={snapshot?.stats.totalPopulation ?? 0}
+        settlementCount={snapshot?.stats.settlementCount ?? 0}
+        onTogglePlay={() => setPlaying(!playing)}
+        onToggleReverse={() => setReverse(!reverse)}
+        onStep={sim.stepYears}
+        onJumpToYear={sim.jumpToYear}
+        onSelectSpeed={setSpeedId}
+      />
+
       <footer className="hud-attribution">
         <a href="https://openfreemap.org" target="_blank" rel="noreferrer">
           OpenFreeMap
@@ -74,11 +108,11 @@ export function App() {
         <a
           href="https://registry.opendata.aws/terrain-tiles/"
           target="_blank"
-          rel="noreferrer"
-        >
+          rel="noreferrer">
           AWS Terrain Tiles
         </a>
       </footer>
     </main>
   );
 }
+

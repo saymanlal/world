@@ -1,7 +1,7 @@
 # Terra Live — Progress
 
 - [x] Phase 1: Scaffold, globe with terrain, custom style, camera, Vercel config
-- [ ] Phase 2: PRNG, geography grid, worker, clock, snapshots, time bar
+- [x] Phase 2: PRNG, geography grid, worker, clock, snapshots, time bar
 - [ ] Phase 3: Macro sim: population, settlements, food, migration, species
 - [ ] Phase 4: Chunk streaming, procedural buildings, LOD
 - [ ] Phase 5: People, routines, walking, animals, day and night

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { MIN_YEAR, type MacroSnapshot, type SimIntervention } from '../sim/types';
 
 export interface CameraTarget {
   lng: number;
@@ -28,10 +29,38 @@ interface AppState {
   presentDay: boolean;
   mapReady: boolean;
   mapError: string | null;
+  seed: number;
+  interventions: SimIntervention[];
+  snapshot: MacroSnapshot | null;
+  simReady: boolean;
+  playing: boolean;
+  reverse: boolean;
+  speedId: string;
+  yearFraction: number;
+  selectedSettlementId: number | null;
+  selectedPersonId: number | null;
+  followingPersonId: number | null;
+  compareMode: boolean;
+  compareInterventions: SimIntervention[];
+  compareSnapshot: MacroSnapshot | null;
+  splitRatio: number;
   setCamera: (camera: CameraTarget) => void;
   setPresentDay: (presentDay: boolean) => void;
   setMapReady: (ready: boolean) => void;
   setMapError: (error: string | null) => void;
+  setSnapshot: (snapshot: MacroSnapshot) => void;
+  setSimReady: (ready: boolean) => void;
+  setPlaying: (playing: boolean) => void;
+  setReverse: (reverse: boolean) => void;
+  setSpeedId: (speedId: string) => void;
+  setYearFraction: (frac: number) => void;
+  setSelectedSettlementId: (id: number | null) => void;
+  setSelectedPersonId: (id: number | null) => void;
+  setFollowingPersonId: (id: number | null) => void;
+  setSeed: (seed: number) => void;
+  setInterventions: (items: SimIntervention[]) => void;
+  setCompareState: (active: boolean, items?: SimIntervention[], snap?: MacroSnapshot | null) => void;
+  setSplitRatio: (ratio: number) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -39,8 +68,46 @@ export const useAppStore = create<AppState>((set) => ({
   presentDay: false,
   mapReady: false,
   mapError: null,
+  seed: 42,
+  interventions: [],
+  snapshot: null,
+  simReady: false,
+  playing: false,
+  reverse: false,
+  speedId: '1y',
+  yearFraction: 0.25,
+  selectedSettlementId: null,
+  selectedPersonId: null,
+  followingPersonId: null,
+  compareMode: false,
+  compareInterventions: [],
+  compareSnapshot: null,
+  splitRatio: 0.5,
   setCamera: (camera) => set({ camera }),
   setPresentDay: (presentDay) => set({ presentDay }),
   setMapReady: (mapReady) => set({ mapReady }),
   setMapError: (mapError) => set({ mapError }),
+  setSnapshot: (snapshot) => set({ snapshot }),
+  setSimReady: (simReady) => set({ simReady }),
+  setPlaying: (playing) => set({ playing }),
+  setReverse: (reverse) => set({ reverse }),
+  setSpeedId: (speedId) => set({ speedId }),
+  setYearFraction: (yearFraction) => set({ yearFraction }),
+  setSelectedSettlementId: (selectedSettlementId) => set({ selectedSettlementId }),
+  setSelectedPersonId: (selectedPersonId) => set({ selectedPersonId }),
+  setFollowingPersonId: (followingPersonId) => set({ followingPersonId }),
+  setSeed: (seed) => set({ seed }),
+  setInterventions: (interventions) => set({ interventions }),
+  setCompareState: (compareMode, compareInterventions, compareSnapshot) =>
+    set((s) => ({
+      compareMode,
+      compareInterventions: compareInterventions ?? s.compareInterventions,
+      compareSnapshot: compareSnapshot === undefined ? s.compareSnapshot : compareSnapshot,
+    })),
+  setSplitRatio: (splitRatio) => set({ splitRatio }),
 }));
+
+export function getDisplayYear(snapshot: MacroSnapshot | null): number {
+  return snapshot ? snapshot.year : MIN_YEAR;
+}
+

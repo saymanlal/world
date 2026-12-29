@@ -172,6 +172,84 @@ body,
   color: #ffd1d1;
 }
 
+.time-bar {
+  position: fixed;
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(920px, calc(100vw - 24px));
+  z-index: 22;
+  background: var(--bg-glass-strong);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 8px 12px 6px;
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.time-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.time-controls,
+.time-jump {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+
+.time-year {
+  font-size: 0.96rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.time-sub {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+}
+
+.time-stats {
+  font-size: 0.75rem;
+  color: var(--accent);
+  display: flex;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-input,
+.time-select {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-main);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 0.74rem;
+}
+
+.time-input {
+  width: 92px;
+}
+
+.time-scrubber {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 @media (max-width: 720px) {
   .brand-sub {
     display: none;
@@ -186,6 +264,14 @@ body,
     text-overflow: ellipsis;
   }
   .hud-coords {
+    display: none;
+  }
+  .time-bar {
+    bottom: 28px;
+    padding: 6px 8px;
+  }
+  .time-stats,
+  .time-jump {
     display: none;
   }
 }
