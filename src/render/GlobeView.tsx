@@ -1,0 +1,120 @@
+import { useEffect, useRef } from 'react';
+import maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { buildTerraStyle, PRESENT_DAY_LAYER_IDS } from './mapStyle';
+import { useAppStore, type CameraTarget } from '../state/store';
+
+interface GlobeViewProps {
+  flyTarget: CameraTarget | null;
+  onMapReady?: (map: maplibregl.Map) => void;
+}
+
+export function GlobeView({ flyTarget, onMapReady }: GlobeViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+
+  const presentDay = useAppStore((s) => s.presentDay);
+  const setCamera = useAppStore((s) => s.setCamera);
+  const setMapReady = useAppStore((s) => s.setMapReady);
+  const setMapError = useAppStore((s) => s.setMapError);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || mapRef.current) return;
+
+    const initial = useAppStore.getState().camera;
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: buildTerraStyle(useAppStore.getState().presentDay),
+        center: [initial.lng, initial.lat],
+        zoom: initial.zoom,
+        pitch: initial.pitch,
+        bearing: initial.bearing,
+        maxPitch: 80,
+        attributionControl: false,
+        canvasContextAttributes: { antialias: true },
+        fadeDuration: 250,
+      });
+    } catch (err) {
+      setMapError(err instanceof Error ? err.message : 'WebGL initialization failed');
+      return;
+    }
+
+    mapRef.current = map;
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
+
+    const syncCamera = () => {
+      const c = map.getCenter();
+      setCamera({
+        lng: Number(c.lng.toFixed(4)),
+        lat: Number(c.lat.toFixed(4)),
+        zoom: Number(map.getZoom().toFixed(2)),
+        pitch: Number(map.getPitch().toFixed(1)),
+        bearing: Number(map.getBearing().toFixed(1)),
+      });
+    };
+
+    map.on('load', () => {
+      setMapReady(true);
+      onMapReady?.(map);
+    });
+
+    map.on('moveend', syncCamera);
+
+    map.on('error', (e) => {
+      // Tile fetch errors shouldn't block the app UI permanently
+      if (e.error && /WebGL/i.test(e.error.message)) {
+        setMapError(e.error.message);
+      }
+    });
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+      const key = ev.key.toLowerCase();
+      if (key === 'r') {
+        map.flyTo({ center: [28, 24], zoom: 1.75, pitch: 0, bearing: 0, duration: 1100 });
+      } else if (key === '+' || key === '=') {
+        map.zoomIn({ duration: 250 });
+      } else if (key === '-') {
+        map.zoomOut({ duration: 250 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      map.remove();
+      mapRef.current = null;
+    };
+  }, [onMapReady, setCamera, setMapError, setMapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    const vis = presentDay ? 'visible' : 'none';
+    for (const id of PRESENT_DAY_LAYER_IDS) {
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, 'visibility', vis);
+      }
+    }
+  }, [presentDay]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !flyTarget) return;
+    map.flyTo({
+      center: [flyTarget.lng, flyTarget.lat],
+      zoom: flyTarget.zoom,
+      pitch: flyTarget.pitch,
+      bearing: flyTarget.bearing,
+      duration: 1400,
+      essential: true,
+    });
+  }, [flyTarget]);
+
+  return <div ref={containerRef} className="globe-container" />;
+}
