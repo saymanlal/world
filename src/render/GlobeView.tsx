@@ -2,11 +2,16 @@ import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { buildTerraStyle, PRESENT_DAY_LAYER_IDS } from './mapStyle';
-import { ensureMacroLayers, updateBloodlineLayer, updateMacroLayers } from './macroLayers';
+import {
+  ensureMacroLayers,
+  updateBloodlineLayer,
+  updateGlobeMotion,
+  updateMacroLayers,
+} from './macroLayers';
 import type { BloodlineNode } from '../sim/bloodline';
 import type { TerraThreeController } from './threeLayer';
-import { SPEED_OPTIONS } from '../state/simClient';
 import { useAppStore, type CameraTarget } from '../state/store';
+import { getVisualTime, subscribeVisualTime } from '../state/visualClock';
 
 interface GlobeViewProps {
   flyTarget: CameraTarget | null;
@@ -24,7 +29,6 @@ export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady 
   const snapshot = useAppStore((s) => s.snapshot);
   const seed = useAppStore((s) => s.seed);
   const yearFraction = useAppStore((s) => s.yearFraction);
-  const speedId = useAppStore((s) => s.speedId);
   const setCamera = useAppStore((s) => s.setCamera);
   const setMapReady = useAppStore((s) => s.setMapReady);
   const setMapError = useAppStore((s) => s.setMapError);
@@ -73,7 +77,10 @@ export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady 
     map.on('load', () => {
       ensureMacroLayers(map, (id) => setSelectedSettlementId(id));
       const snap = useAppStore.getState().snapshot;
-      if (snap) updateMacroLayers(map, snap);
+      if (snap) {
+        updateMacroLayers(map, snap);
+        updateGlobeMotion(map, snap, useAppStore.getState().seed, getVisualTime());
+      }
       setMapReady(true);
       onMapReady?.(map);
 
@@ -86,8 +93,7 @@ export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady 
           ctrl.setMicroHook(micro);
           threeRef.current = ctrl;
           const st = useAppStore.getState();
-          const microVis = SPEED_OPTIONS.find((o) => o.id === st.speedId)?.microVisible ?? false;
-          ctrl.setState(st.snapshot, st.seed, st.yearFraction, microVis);
+          ctrl.setState(st.snapshot, st.seed, st.yearFraction, getVisualTime());
           map.addLayer(ctrl.layer);
           onThreeReady?.(ctrl);
         }
@@ -129,7 +135,23 @@ export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady 
     const map = mapRef.current;
     if (!map || !snapshot) return;
     updateMacroLayers(map, snapshot);
-  }, [snapshot]);
+    updateGlobeMotion(map, snapshot, seed, getVisualTime());
+  }, [snapshot, seed]);
+
+  useEffect(() => {
+    let lastCarrierPush = 0;
+    return subscribeVisualTime((vt) => {
+      const st = useAppStore.getState();
+      threeRef.current?.setState(st.snapshot, st.seed, st.yearFraction, vt);
+      const map = mapRef.current;
+      if (!map || !st.snapshot) return;
+      const now = performance.now();
+      if (now - lastCarrierPush >= 33) {
+        lastCarrierPush = now;
+        updateGlobeMotion(map, st.snapshot, st.seed, vt);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -138,9 +160,8 @@ export function GlobeView({ flyTarget, bloodline = [], onMapReady, onThreeReady 
   }, [bloodline]);
 
   useEffect(() => {
-    const microVis = SPEED_OPTIONS.find((o) => o.id === speedId)?.microVisible ?? false;
-    threeRef.current?.setState(snapshot, seed, yearFraction, microVis);
-  }, [snapshot, seed, yearFraction, speedId]);
+    threeRef.current?.setState(snapshot, seed, yearFraction, getVisualTime());
+  }, [snapshot, seed, yearFraction]);
 
   useEffect(() => {
     const map = mapRef.current;

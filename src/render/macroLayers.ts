@@ -1,11 +1,13 @@
 import type maplibregl from 'maplibre-gl';
 import type { BloodlineNode } from '../sim/bloodline';
+import { deriveGlobeCarriers } from '../sim/motion';
 import type { MacroSnapshot, SettlementState } from '../sim/types';
 
 const SRC_SETTLEMENTS = 'sim-settlements';
 const SRC_ROUTES = 'sim-trade-routes';
 const SRC_LIGHTS = 'sim-city-lights';
 const SRC_BLOODLINE = 'sim-bloodline';
+const SRC_CARRIERS = 'sim-moving-carriers';
 
 function buildSettlementsGeoJson(snap: MacroSnapshot) {
   const langColor = new Map<number, string>();
@@ -80,6 +82,7 @@ export function ensureMacroLayers(
   map.addSource(SRC_LIGHTS, { type: 'geojson', data: empty });
   map.addSource(SRC_BLOODLINE, { type: 'geojson', data: empty });
   map.addSource(SRC_SETTLEMENTS, { type: 'geojson', data: empty });
+  map.addSource(SRC_CARRIERS, { type: 'geojson', data: empty });
 
   map.addLayer({
     id: 'sim-trade-lines',
@@ -156,6 +159,31 @@ export function ensureMacroLayers(
   });
 
   map.addLayer({
+    id: 'sim-carrier-dots',
+    type: 'circle',
+    source: SRC_CARRIERS,
+    paint: {
+      'circle-color': [
+        'match',
+        ['get', 'mode'],
+        'air',
+        '#ffffff',
+        'rail',
+        '#ffb347',
+        'ship',
+        '#7ae6ff',
+        'cart',
+        '#ffe599',
+        '#e8f1f8',
+      ],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 6, 4.8, 10, 6.2],
+      'circle-stroke-color': '#081321',
+      'circle-stroke-width': 1.2,
+      'circle-opacity': 0.95,
+    },
+  });
+
+  map.addLayer({
     id: 'sim-settlement-labels',
     type: 'symbol',
     source: SRC_SETTLEMENTS,
@@ -201,6 +229,26 @@ export function updateMacroLayers(map: maplibregl.Map, snap: MacroSnapshot | nul
   sSrc.setData(points);
   lSrc.setData(points);
   rSrc.setData(buildRoutesGeoJson(snap));
+}
+
+export function updateGlobeMotion(
+  map: maplibregl.Map,
+  snap: MacroSnapshot | null,
+  seed: number,
+  visualTime: number
+): void {
+  if (!snap || !map.isStyleLoaded()) return;
+  const src = map.getSource(SRC_CARRIERS) as maplibregl.GeoJSONSource | undefined;
+  if (!src) return;
+  const carriers = deriveGlobeCarriers(seed, snap, visualTime);
+  src.setData({
+    type: 'FeatureCollection',
+    features: carriers.map((c) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+      properties: { id: c.id, mode: c.mode },
+    })),
+  });
 }
 
 export function updateBloodlineLayer(map: maplibregl.Map, nodes: readonly BloodlineNode[]): void {

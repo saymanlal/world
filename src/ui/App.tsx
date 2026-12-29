@@ -8,6 +8,7 @@ import { ChroniclePanel } from './ChroniclePanel';
 import { SearchPanel } from './SearchPanel';
 import { WhatIfPanel } from './WhatIfPanel';
 import { CompareOverlay } from './CompareOverlay';
+import { ShowcasePanel, type ShowcaseItem } from './ShowcasePanel';
 import { useCompareWorker } from './useCompareWorker';
 import { SPEED_OPTIONS } from '../state/simClient';
 import { useSimLoop } from '../state/useSimLoop';
@@ -18,7 +19,7 @@ import { MIN_YEAR, type ChronicleEvent } from '../sim/types';
 
 export function App() {
   const [flyTarget, setFlyTarget] = useState<CameraTarget | null>(null);
-  const [leftPanel, setLeftPanel] = useState<'none' | 'chronicle' | 'search'>('none');
+  const [leftPanel, setLeftPanel] = useState<'none' | 'chronicle' | 'search' | 'showcase'>('none');
   const [whatIfOpen, setWhatIfOpen] = useState(false);
   const [bloodline, setBloodline] = useState<BloodlineNode[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -79,6 +80,18 @@ export function App() {
     showToast(`Tracing ${nodes.length} generations`);
   };
 
+  const handleShowcaseSelect = (item: ShowcaseItem) => {
+    if (typeof item.jumpYear === 'number') sim.jumpToYear(item.jumpYear);
+    if (!s.playing) s.setPlaying(true);
+    const target = { ...item.target };
+    const first = s.snapshot?.settlements[0];
+    if (first && item.target.zoom >= 10) {
+      target.lat = first.lat;
+      target.lng = first.lng;
+    }
+    setFlyTarget(target);
+  };
+
   return (
     <main className="app-shell">
       <GlobeView flyTarget={flyTarget} bloodline={bloodline} />
@@ -98,6 +111,13 @@ export function App() {
         </nav>
 
         <div className="hud-group">
+          <button
+            type="button"
+            className={`btn ${leftPanel === 'showcase' ? 'active' : ''}`}
+            onClick={() => setLeftPanel(leftPanel === 'showcase' ? 'none' : 'showcase')}
+          >
+            Showcase
+          </button>
           <button
             type="button"
             className={`btn ${leftPanel === 'chronicle' ? 'active' : ''}`}
@@ -148,7 +168,6 @@ export function App() {
       {!s.mapReady && !s.mapError && <div className="loading-banner">Loading globe &amp; terrain…</div>}
       {s.mapError && <div className="loading-banner error-banner">Map error: {s.mapError}</div>}
       {toast && <div className="loading-banner">{toast}</div>}
-
       <BubblesOverlay
         snapshot={s.snapshot}
         seed={s.seed}
@@ -161,9 +180,11 @@ export function App() {
           s.setSelectedPersonId(pId);
         }}
       />
-
       {s.snapshot && leftPanel === 'chronicle' && (
         <ChroniclePanel snapshot={s.snapshot} onClose={() => setLeftPanel('none')} onSelectEvent={handleEventSelect} />
+      )}
+      {leftPanel === 'showcase' && (
+        <ShowcasePanel onClose={() => setLeftPanel('none')} onSelect={handleShowcaseSelect} />
       )}
 
       {s.snapshot && leftPanel === 'search' && (

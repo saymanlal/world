@@ -9,3 +9,4 @@
 - [x] Phase 7: Tech, religion, language, education, economy, travel, war, disease, chronicle
 - [x] Phase 8: What If, Moment links, Bloodline
 - [x] Phase 9: Performance, loading states, mobile, README, deploy
+- [x] Upgrade Step 1: Audit and motion engine (visual clock, globe/city/street motion, Showcase panel)

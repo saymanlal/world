@@ -11,11 +11,12 @@ export interface MicroOverlayHook {
     seed: number,
     year: number,
     yearFraction: number,
+    visualTime: number,
     camLat: number,
     camLng: number,
-    zoom: number,
-    microVisible: boolean
-  ) => void;
+    zoom: number
+  ) => number | null;
+  setVisible: (visible: boolean) => void;
   dispose: () => void;
 }
 
@@ -56,7 +57,7 @@ interface ChunkMeshGroup {
 
 export interface TerraThreeController {
   layer: maplibregl.CustomLayerInterface;
-  setState: (snap: MacroSnapshot | null, seed: number, yearFraction: number, microVisible: boolean) => void;
+  setState: (snap: MacroSnapshot | null, seed: number, yearFraction: number, visualTime: number) => void;
   setMicroHook: (hook: MicroOverlayHook | null) => void;
   dispose: () => void;
 }
@@ -143,7 +144,7 @@ export function createTerraThreeLayer(): TerraThreeController {
   let snapshot: MacroSnapshot | null = null;
   let seed = 42;
   let yearFraction = 0.35;
-  let microVisible = false;
+  let visualTime = 0;
   let microHook: MicroOverlayHook | null = null;
   let lastFrame = performance.now();
 
@@ -208,6 +209,20 @@ export function createTerraThreeLayer(): TerraThreeController {
       const m = new THREE.Matrix4().fromArray(options.defaultProjectionData.mainMatrix);
       renderer.resetState();
 
+      const microTargetId = microHook
+        ? microHook.update(
+            scene,
+            snapshot.settlements,
+            seed,
+            snapshot.year,
+            yearFraction,
+            visualTime,
+            center.lat,
+            center.lng,
+            zoom
+          )
+        : null;
+
       for (const ac of stream.active) {
         const cg = chunks.get(ac.settlementId);
         if (!cg) continue;
@@ -220,25 +235,11 @@ export function createTerraThreeLayer(): TerraThreeController {
           .makeTranslation(cg.originMerc.x, cg.originMerc.y, cg.originMerc.z)
           .scale(new THREE.Vector3(cg.scale, -cg.scale, cg.scale));
         camera.projectionMatrix = m.clone().multiply(l);
-        cg.group.visible = true;
         for (const other of chunks.values()) {
-          if (other !== cg) other.group.visible = false;
+          other.group.visible = other === cg;
         }
+        microHook?.setVisible(microTargetId === ac.settlementId);
         renderer.render(scene, camera);
-      }
-
-      if (microHook) {
-        microHook.update(
-          scene,
-          snapshot.settlements,
-          seed,
-          snapshot.year,
-          yearFraction,
-          center.lat,
-          center.lng,
-          zoom,
-          microVisible
-        );
       }
       map.triggerRepaint();
     },
@@ -246,11 +247,11 @@ export function createTerraThreeLayer(): TerraThreeController {
 
   return {
     layer,
-    setState(snap, nextSeed, nextFrac, nextMicro) {
+    setState(snap, nextSeed, nextFrac, nextVisualTime) {
       snapshot = snap;
       seed = nextSeed;
       yearFraction = nextFrac;
-      microVisible = nextMicro;
+      visualTime = nextVisualTime;
     },
     setMicroHook(hook) {
       microHook = hook;

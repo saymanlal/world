@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { SECONDS_PER_YEAR, SimClient, SPEED_OPTIONS } from './simClient';
+import { setVisualTime, stepVisualClock } from './visualClock';
 import { useAppStore } from './store';
 import { MAX_YEAR, MIN_YEAR } from '../sim/types';
 
@@ -7,6 +8,7 @@ export function useSimLoop() {
   const clientRef = useRef<SimClient | null>(null);
   const accYearsRef = useRef(0);
   const fracRef = useRef(0.25);
+  const visualTimeRef = useRef(0);
 
   const seed = useAppStore((s) => s.seed);
   const playing = useAppStore((s) => s.playing);
@@ -50,6 +52,8 @@ export function useSimLoop() {
       const dYears = (dt * speed.simSecondsPerRealSecond * dir) / SECONDS_PER_YEAR;
       fracRef.current += dYears;
       accYearsRef.current += dYears;
+      visualTimeRef.current = stepVisualClock(visualTimeRef.current, dt, true, reverse, speedId);
+      setVisualTime(visualTimeRef.current);
 
       while (fracRef.current >= 1) fracRef.current -= 1;
       while (fracRef.current < 0) fracRef.current += 1;
